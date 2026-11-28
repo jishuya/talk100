@@ -61,3 +61,41 @@ test('a single skipped question keeps coming back until answered correctly', t =
   assert.equal(advance(true), false);
   assert.equal(complete(), true);
 });
+
+test('a question flagged during review only clears on a fresh correct attempt', t => {
+  const { advance, complete, flag, read } = useSession(t, [1, 2, 3]);
+  assert.equal(advance(true), true);
+  flag(2);
+  assert.equal(advance(true), true);
+  assert.equal(advance(true), true);
+  assert.equal(read().currentQuestionId, 2);
+
+  flag(2);
+  assert.equal(advance(true), true);
+  assert.deepEqual(read().reviewQuestionIds, [2]);
+  assert.equal(read().currentQuestionId, 2);
+  assert.equal(complete(), false);
+
+  assert.equal(advance(true), false);
+  assert.equal(complete(), true);
+});
+
+
+test('a missed review question comes back after the remaining review questions', t => {
+  const { advance, complete, flag, read } = useSession(t, [1, 2]);
+  flag(1);
+  advance(true);
+  flag(2);
+  advance(true);
+  assert.equal(read().currentQuestionId, 1);
+
+  flag(1);
+  advance(true);
+  assert.equal(read().currentQuestionId, 2);
+  advance(true);
+  assert.equal(read().currentQuestionId, 1);
+  assert.equal(complete(), false);
+
+  advance(true);
+  assert.equal(complete(), true);
+});

@@ -22,6 +22,7 @@ export const QuizContent = ({
   showHint = false,
   showAnswer = false,
   keywordInputs = {},
+  missedVoiceKeywordCount = 0,
   spellingAttempt = 0,
   submittedSpellingInputs = null,
   onKeywordInputChange,
@@ -360,6 +361,11 @@ export const QuizContent = ({
             </span>
           )}
         </div>
+        {inputMode === 'voice' && quizMode === 'solving' && !isVoiceListening && missedVoiceKeywordCount > 0 && (
+          <p role="status" className="mt-1 text-sm text-rose-700">
+            정답 단어 {missedVoiceKeywordCount}개를 확인하지 못했어요.
+          </p>
+        )}
       </div>
     </main>
   );

@@ -16,7 +16,6 @@ import Modal from '../components/ui/Modal';
 import './GoalAchievement.css';
 import BadgeModal from '../components/ui/BadgeModal';
 import LevelUpModal from '../components/quiz/LevelUpModal';
-import { WrongAnswerModal } from '../components/quiz/WrongAnswerModal';
 import QuizOnboarding from '../components/quiz/QuizOnboarding';
 import Button from '../components/ui/Button';
 import AlertModal from '../components/ui/AlertModal';
@@ -158,13 +157,13 @@ const QuizPage = () => {
   const [levelUpInfo, setLevelUpInfo] = useState(null);
   const [spellingAttempt, setSpellingAttempt] = useState(0);
   const [submittedSpellingInputs, setSubmittedSpellingInputs] = useState(null);
-  const [wrongAnswerFeedback, setWrongAnswerFeedback] = useState(null); // { correctCount, totalCount }
+  const [missedVoiceKeywordCount, setMissedVoiceKeywordCount] = useState(0);
   const [alertModal, setAlertModal] = useState({ isOpen: false, message: '', icon: '' });
 
   // 모달 버튼 ref
   const continueButtonRef = useRef(null);
   const nextQuestionPendingRef = useRef(false);
-  const voiceFeedbackShownRef = useRef(false);
+  const voiceAttemptGradedRef = useRef(false);
   const focusKeywordRef = useRef(null); // 빈칸 클릭 시 포커스할 키워드
 
   // 🎵 음원 재생 관련 상태 및 ref
@@ -414,6 +413,7 @@ const QuizPage = () => {
   const handleInputModeChange = (mode, focusKeyword = null) => {
     focusKeywordRef.current = focusKeyword; // 포커스할 키워드 저장
     if (mode !== 'voice') resetVoiceTranscript();
+    setMissedVoiceKeywordCount(0);
     setInputMode(mode);
     // 키워드 입력값은 유지 (음성모드에서 입력한 값이 키보드모드에서도 보이도록)
     // setKeywordInputs는 초기화하지 않음
@@ -435,42 +435,32 @@ const QuizPage = () => {
     }
   }, [sessionId, question?.id]);
 
-  const showWrongAnswerFeedback = useCallback(result => {
-    setWrongAnswerFeedback({ correctCount: result.correctCount, totalCount: result.totalCount });
-  }, []);
-
-  // 2️⃣ 답변 제출 핸들러 (제출 버튼용)
   const handleSubmitAnswer = useCallback(() => {
-    // 채점 실행
     const result = submitAnswer(keywordInputs, userAnswer);
-
     if (result.isAllCorrect) {
-      // 정답: grading 모드로 전환 (자동 이동 X)
       setQuizMode('grading');
-    } else {
-      // 오답: 피드백 모달 표시
-      queueCurrentQuestion();
-      answerStreak.fail(question?.id);
-      playEffectSound('error');
-      if (inputMode === 'keyboard') {
-        setSpellingAttempt(attempt => attempt + 1);
-        setSubmittedSpellingInputs({ ...keywordInputs });
-        const firstWrong = Object.entries(result.details).find(([, detail]) => !detail.isCorrect)?.[0];
-        const inputs = document.querySelectorAll('input[data-keyword]');
-        [...inputs].find(input => input.dataset.keyword === firstWrong?.toLowerCase().trim())?.focus();
-      } else {
-        showWrongAnswerFeedback(result);
-      }
-    }
-  }, [keywordInputs, userAnswer, submitAnswer, answerStreak, question?.id, inputMode, showWrongAnswerFeedback, queueCurrentQuestion]);
-
-  // Only confirmed words count; interim words are displayed without grading.
-  useEffect(() => {
-    if (!voiceTranscript) {
-      voiceFeedbackShownRef.current = false;
       return;
     }
-    if (inputMode !== 'voice' || quizMode !== 'solving' || !selectedKeywords.length) return;
+
+    queueCurrentQuestion();
+    answerStreak.fail(question?.id);
+    playEffectSound('error');
+    setSpellingAttempt(attempt => attempt + 1);
+    setSubmittedSpellingInputs({ ...keywordInputs });
+    const firstWrong = Object.entries(result.details ?? {}).find(([, detail]) => !detail.isCorrect)?.[0];
+    const inputs = document.querySelectorAll('input[data-keyword]');
+    [...inputs].find(input => input.dataset.keyword === firstWrong?.toLowerCase().trim())?.focus();
+  }, [keywordInputs, userAnswer, submitAnswer, answerStreak, question?.id, queueCurrentQuestion]);
+
+  // Grade one attempt after recognition ends with a confirmed result.
+  useEffect(() => {
+    if (!voiceTranscript) {
+      voiceAttemptGradedRef.current = false;
+      return;
+    }
+    if (inputMode !== 'voice' || quizMode !== 'solving' || !selectedKeywords.length ||
+        isVoiceListening || voiceError || voiceAttemptGradedRef.current) return;
+    voiceAttemptGradedRef.current = true;
     setUserAnswer(voiceTranscript);
     const merged = { ...keywordInputs };
     selectedKeywords.forEach(keyword => {
@@ -483,18 +473,16 @@ const QuizPage = () => {
     if (changed) setKeywordInputs(merged);
     const result = submitAnswer(merged, voiceTranscript);
     if (result.isAllCorrect) {
-      stopVoiceListening();
       setQuizMode('grading');
-    } else if (!isVoiceListening && !voiceError && !voiceFeedbackShownRef.current) {
-      voiceFeedbackShownRef.current = true;
+    } else {
       queueCurrentQuestion();
       answerStreak.fail(question?.id);
       playEffectSound('error');
-      showWrongAnswerFeedback(result);
+      setMissedVoiceKeywordCount(result.missedKeywords.length);
     }
   }, [voiceTranscript, inputMode, quizMode, selectedKeywords, keywordInputs,
-    submitAnswer, stopVoiceListening, isVoiceListening, voiceError, answerStreak,
-    question?.id, showWrongAnswerFeedback, queueCurrentQuestion]);
+    submitAnswer, isVoiceListening, voiceError, answerStreak,
+    question?.id, queueCurrentQuestion]);
 
   // 🎤 음성인식 에러 표시
   useEffect(() => {
@@ -520,20 +508,13 @@ const QuizPage = () => {
       stopVoiceListening();
       playEffectSound('recordingStop');
     } else {
-      // 이미 답변이 있고 모든 키워드가 정답이면 grading 모드로 전환 (제출)
-      // 부분 정답인 경우는 다시 녹음할 수 있도록 허용
-      if (userAnswer && gradingResult && gradingResult.isAllCorrect) {
-        setQuizMode('grading');
-        return;
-      }
-
-      // 녹음 시작 (부분 정답이더라도 다시 시도 가능)
       audioPlayer.cancel();
       audioRef.current?.pause();
+      setMissedVoiceKeywordCount(0);
       playEffectSound('recordingStart');
       startVoiceListening();
     }
-  }, [isVoiceListening, voiceStatus, isVoiceSupported, startVoiceListening, stopVoiceListening, resetVoiceTranscript, userAnswer, gradingResult, audioPlayer]);
+  }, [isVoiceListening, voiceStatus, isVoiceSupported, startVoiceListening, stopVoiceListening, resetVoiceTranscript, audioPlayer]);
 
   // 메인 액션 버튼 핸들러
   const handleMainAction = useCallback(() => {
@@ -618,7 +599,7 @@ const QuizPage = () => {
       setSession(updatedSession);
 
       // 상태 초기화
-      setWrongAnswerFeedback(null);
+      setMissedVoiceKeywordCount(0);
       setSpellingAttempt(0);
       setSubmittedSpellingInputs(null);
       setUserAnswer('');
@@ -704,7 +685,7 @@ const QuizPage = () => {
   // 정답 확인 후 방향키 또는 왼쪽 스와이프로 다음 문제로 이동.
   useEffect(() => {
     if (quizMode !== 'grading' || showGoalAchievedModal || newBadges.length > 0 ||
-        levelUpInfo || wrongAnswerFeedback || alertModal.isOpen) return;
+        levelUpInfo || alertModal.isOpen) return;
 
     const hasOpenDialog = () => document.querySelector('[role="dialog"], [aria-modal="true"]');
     const handleKeyPress = (event) => {
@@ -750,7 +731,7 @@ const QuizPage = () => {
       window.removeEventListener('touchend', handleTouchEnd);
       window.removeEventListener('touchcancel', cancelTouch);
     };
-  }, [quizMode, handleNextQuestion, showGoalAchievedModal, newBadges, levelUpInfo, wrongAnswerFeedback, alertModal.isOpen]);
+  }, [quizMode, handleNextQuestion, showGoalAchievedModal, newBadges, levelUpInfo, alertModal.isOpen]);
 
   // 목표 달성 모달이 열릴 때 "계속하기" 버튼에 자동 포커스
   useEffect(() => {
@@ -1073,6 +1054,7 @@ const QuizPage = () => {
         showHint={showHint}
         showAnswer={showAnswer}
         keywordInputs={keywordInputs}
+        missedVoiceKeywordCount={missedVoiceKeywordCount}
         spellingAttempt={spellingAttempt}
         submittedSpellingInputs={submittedSpellingInputs}
         isFavorite={isFavorite}
@@ -1104,8 +1086,7 @@ const QuizPage = () => {
         onPlayAudioSlow={handlePlayAudioSlow}
         onShowFirstLetters={handleShowFirstLetters}
         onShowFullAnswer={handleShowFullAnswer}
-        onSkipQuestion={handleNextQuestion}
-        canDeferQuestion={!isVoiceListening && session?.reviewQuestionIds?.includes(question?.id)}
+        onNextQuestion={handleNextQuestion}
         gradingResult={gradingResult}
       />
 
@@ -1181,19 +1162,6 @@ const QuizPage = () => {
           onClose={handleBadgeModalClose}
         />
       )}
-
-      {/* ❌ 오답 피드백 모달 */}
-      <WrongAnswerModal
-        isOpen={!!wrongAnswerFeedback}
-        correctCount={wrongAnswerFeedback?.correctCount || 0}
-        totalCount={wrongAnswerFeedback?.totalCount || 0}
-        onRetry={() => setWrongAnswerFeedback(null)}
-        onNextQuestion={handleNextQuestion}
-        onShowAnswer={() => {
-          setWrongAnswerFeedback(null);
-          handleShowFullAnswer();
-        }}
-      />
 
       {/* Alert 모달 */}
       <AlertModal

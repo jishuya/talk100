@@ -18,8 +18,7 @@ export const QuizControls = ({
   onPlayAudioSlow, // 0.5배속 재생
   onShowFirstLetters,
   onShowFullAnswer,
-  onSkipQuestion,
-  canDeferQuestion = false,
+  onNextQuestion,
   showHint = false,
   showAnswer = false
 }) => {
@@ -30,17 +29,11 @@ export const QuizControls = ({
 
   // 버튼 클릭 핸들러 (애니메이션 효과)
   const handleButtonClick = (buttonName, callback) => {
-    if (buttonName === 'skipQuestion') playEffectSound('click');
+    if (buttonName === 'nextQuestion') playEffectSound('click');
     setClickedButton(buttonName);
     setTimeout(() => setClickedButton(null), 300);
     callback?.();
   };
-
-  const deferQuestionButton = quizMode === 'solving' && canDeferQuestion && (
-    <button type="button" onClick={onSkipQuestion} className="block mx-auto px-3 py-2 text-sm font-medium text-primary underline">
-      나중에 다시 풀기
-    </button>
-  );
 
   if (quizMode === 'solving' && inputMode === 'voice') {
     const capturing = isVoiceCapturing;
@@ -76,7 +69,6 @@ export const QuizControls = ({
             {getIcon('AiOutlineCheckCircle', { size: '2xl' })}<span>정답보기</span>
           </button>
         </div>
-        {deferQuestionButton}
         <p id="quiz-voice-status" role="status" aria-live="polite" className="sr-only">
           {isVoicePreparing ? '마이크를 연결하고 있어요. 다시 누르면 취소돼요.' : capturing ? '듣고 있어요. 다 말하면 가운데 버튼을 눌러주세요.' : isVoiceStopping ? '말씀하신 답을 확인하고 있어요.' : ''}
         </p>
@@ -158,16 +150,16 @@ export const QuizControls = ({
               </span>
             </button>
             <button
-              onClick={() => handleButtonClick('skipQuestion', onSkipQuestion)}
+              onClick={() => handleButtonClick('nextQuestion', onNextQuestion)}
               className={`quiz-next-button flex-1 p-3 border rounded-brand-sm transition-all duration-200 flex flex-col items-center gap-1 ${
-                clickedButton === 'skipQuestion'
+                clickedButton === 'nextQuestion'
                   ? 'bg-primary border-primary scale-95 shadow-lg'
                   : 'bg-primary border-primary hover:bg-primary-dark active:scale-[0.97]'
               }`}
             >
               {getIcon('IoPlayForward', {
                 size: 'xl',
-                className: clickedButton === 'skipQuestion' ? 'text-white animate-pulse' : 'text-white'
+                className: clickedButton === 'nextQuestion' ? 'text-white animate-pulse' : 'text-white'
               })}
               <span className="text-xs font-bold text-white">다음 문제</span>
             </button>
@@ -231,7 +223,6 @@ export const QuizControls = ({
             )}
           </Button>
         )}
-        {deferQuestionButton}
       </div>
     </div>
   );

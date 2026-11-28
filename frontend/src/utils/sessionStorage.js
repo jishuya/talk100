@@ -115,11 +115,14 @@ export const updateSession = (sessionId, updates) => {
 
 export const markQuestionForReview = (sessionId, questionId) => {
   const session = getSession(sessionId);
-  if (!session?.questionIds.includes(questionId)) return false;
+  if (questionId == null || session?.currentQuestionId !== questionId) return false;
 
   const reviewQuestionIds = session.reviewQuestionIds ?? [];
-  if (reviewQuestionIds.includes(questionId)) return true;
-  return updateSession(sessionId, { reviewQuestionIds: [...reviewQuestionIds, questionId] });
+  if (session.currentQuestionNeedsReview) return true;
+  return updateSession(sessionId, {
+    reviewQuestionIds: [...new Set([...reviewQuestionIds, questionId])],
+    currentQuestionNeedsReview: true
+  });
 };
 
 export const moveToNextQuestion = (sessionId, isCorrect) => {
@@ -135,7 +138,7 @@ export const moveToNextQuestion = (sessionId, isCorrect) => {
 
   if (isCorrect) {
     completed.add(currentQuestionId);
-    if (session.isReviewRound) review.delete(currentQuestionId);
+    if (session.isReviewRound && !session.currentQuestionNeedsReview) review.delete(currentQuestionId);
   } else {
     review.add(currentQuestionId);
   }
@@ -152,6 +155,7 @@ export const moveToNextQuestion = (sessionId, isCorrect) => {
     currentQuestionId: questionIds[nextIndex] ?? currentQuestionId,
     completedQuestionIds: [...completed],
     reviewQuestionIds: [...review],
+    currentQuestionNeedsReview: false,
     isReviewRound: isReviewRound && (Boolean(session.isReviewRound) || nextIndex !== -1),
     progress: {
       completed: completed.size,
