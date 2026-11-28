@@ -77,6 +77,7 @@ test('recognition errors wait for end before allowing retry', () => {
   controller.start();
   assert.equal(instances.length, 2);
   assert.equal(latest().error, null);
+  controller.dispose();
 });
 
 test('service start stays preparing until microphone capture actually starts', () => {
@@ -90,6 +91,7 @@ test('service start stays preparing until microphone capture actually starts', (
   // Event order varies: delayed service start must not undo capture readiness.
   recognition.onstart();
   assert.equal(latest().status, 'listening');
+  controller.dispose();
 });
 
 test('audio evidence handles omitted audiostart and late capture cannot undo cancellation', () => {
@@ -102,4 +104,42 @@ test('audio evidence handles omitted audiostart and late capture cannot undo can
   instances[0].onspeechstart();
   assert.equal(latest().status, 'stopping');
   assert.equal(latest().transcript, '');
+  controller.dispose();
+});
+
+test('a stalled microphone start unlocks the button and ignores late results', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { controller, instances, latest, recording } = setup();
+  controller.start();
+  t.mock.timers.tick(20000);
+  assert.equal(latest().status, 'idle');
+  assert.match(latest().error, /시간이 초과/);
+  assert.equal(recording.at(-1), false);
+  assert.equal(instances[0].aborted, true);
+  controller.start();
+  instances[0].onresult({ results: [result('stale', true)] });
+  assert.equal(latest().transcript, '');
+  assert.equal(instances.length, 2);
+  controller.dispose();
+});
+
+test('stop unlocks without an end event and preserves a final result', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { controller, instances, latest } = setup();
+  controller.start();
+  instances[0].onaudiostart();
+  controller.stop();
+  instances[0].onresult({ results: [result('hello', true)] });
+  t.mock.timers.tick(5000);
+  assert.equal(latest().status, 'idle');
+  assert.equal(latest().transcript, 'hello');
+  assert.equal(latest().error, null);
+});
+
+test('ending without a final result provides retry feedback', () => {
+  const { controller, instances, latest } = setup();
+  controller.start();
+  instances[0].onend();
+  assert.equal(latest().status, 'idle');
+  assert.match(latest().error, /다시 시도/);
 });

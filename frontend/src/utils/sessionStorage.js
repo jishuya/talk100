@@ -113,65 +113,53 @@ export const updateSession = (sessionId, updates) => {
   return true;
 };
 
-/**
- * 다음 문제로 이동합니다.
- * @param {string} sessionId - 세션 ID
- * @returns {boolean} 성공 여부
- */
-export const moveToNextQuestion = (sessionId) => {
+export const markQuestionForReview = (sessionId, questionId) => {
   const session = getSession(sessionId);
+  if (!session?.questionIds.includes(questionId)) return false;
 
-  if (!session) return false;
-
-  const nextIndex = session.currentQuestionIndex + 1;
-
-  if (nextIndex >= session.questionIds.length) {
-    return false;
-  }
-
-  const nextQuestionId = session.questionIds[nextIndex];
-  const completed = session.completedQuestionIds.length;
-  const total = session.questionIds.length;
-
-  return updateSession(sessionId, {
-    currentQuestionIndex: nextIndex,
-    currentQuestionId: nextQuestionId,
-    progress: {
-      completed,
-      total,
-      percentage: Math.round((completed / total) * 100)
-    }
-  });
+  const reviewQuestionIds = session.reviewQuestionIds ?? [];
+  if (reviewQuestionIds.includes(questionId)) return true;
+  return updateSession(sessionId, { reviewQuestionIds: [...reviewQuestionIds, questionId] });
 };
 
-/**
- * 현재 문제를 완료 처리합니다.
- * @param {string} sessionId - 세션 ID
- * @param {number} questionId - 완료한 문제 ID
- * @returns {boolean} 성공 여부
- */
-export const markQuestionCompleted = (sessionId, questionId) => {
+export const moveToNextQuestion = (sessionId, isCorrect) => {
   const session = getSession(sessionId);
-
   if (!session) return false;
 
-  // 이미 완료된 문제인지 확인
-  if (session.completedQuestionIds.includes(questionId)) {
-    return true;
+  const { questionIds, currentQuestionIndex } = session;
+  const currentQuestionId = questionIds[currentQuestionIndex];
+  if (currentQuestionId == null) return false;
+
+  const completed = new Set(session.completedQuestionIds);
+  const review = new Set(session.reviewQuestionIds ?? []);
+
+  if (isCorrect) {
+    completed.add(currentQuestionId);
+    if (session.isReviewRound) review.delete(currentQuestionId);
+  } else {
+    review.add(currentQuestionId);
   }
 
-  const completedQuestionIds = [...session.completedQuestionIds, questionId];
-  const completed = completedQuestionIds.length;
-  const total = session.questionIds.length;
+  let nextIndex = currentQuestionIndex + 1;
+  const isReviewRound = Boolean(session.isReviewRound || nextIndex >= questionIds.length);
+  if (isReviewRound) {
+    nextIndex = questionIds.findIndex((id, index) => index > currentQuestionIndex && review.has(id));
+    if (nextIndex === -1) nextIndex = questionIds.findIndex(id => review.has(id));
+  }
 
-  return updateSession(sessionId, {
-    completedQuestionIds,
+  updateSession(sessionId, {
+    currentQuestionIndex: nextIndex === -1 ? currentQuestionIndex : nextIndex,
+    currentQuestionId: questionIds[nextIndex] ?? currentQuestionId,
+    completedQuestionIds: [...completed],
+    reviewQuestionIds: [...review],
+    isReviewRound: isReviewRound && (Boolean(session.isReviewRound) || nextIndex !== -1),
     progress: {
-      completed,
-      total,
-      percentage: Math.round((completed / total) * 100)
+      completed: completed.size,
+      total: questionIds.length,
+      percentage: questionIds.length ? Math.round((completed.size / questionIds.length) * 100) : 0
     }
   });
+  return nextIndex !== -1;
 };
 
 /**
@@ -184,7 +172,8 @@ export const isQuizCompleted = (sessionId) => {
 
   if (!session) return false;
 
-  return session.currentQuestionIndex >= session.questionIds.length - 1 &&
+  return (session.isReviewRound || session.currentQuestionIndex >= session.questionIds.length - 1) &&
+         !session.reviewQuestionIds?.length &&
          session.completedQuestionIds.length === session.questionIds.length;
 };
 

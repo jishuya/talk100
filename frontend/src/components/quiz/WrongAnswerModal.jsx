@@ -9,6 +9,7 @@ export const WrongAnswerModal = ({
   isOpen,
   correctCount,
   totalCount,
+  onNextQuestion,
   onRetry,      // 다시 시도
   onShowAnswer  // 정답 보기
 }) => {
@@ -37,10 +38,7 @@ export const WrongAnswerModal = ({
 
         {/* 격려 메시지 */}
         <p className="text-sm text-text-secondary mb-5">
-          {correctCount === 0
-            ? '힌트를 참고해서 다시 시도해보세요!'
-            : `${totalCount - correctCount}개만 더 맞추면 돼요!`
-          }
+          {totalCount - correctCount}개만 더 맞추면 돼요!
         </p>
 
         {/* 버튼 */}
@@ -58,6 +56,11 @@ export const WrongAnswerModal = ({
             다시 시도
           </button>
         </div>
+        {onNextQuestion && (
+          <button type="button" onClick={onNextQuestion} className="mt-3 px-3 py-2 text-sm font-medium text-primary underline">
+            나중에 다시 풀기
+          </button>
+        )}
       </div>
     </Modal>
   );

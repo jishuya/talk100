@@ -19,6 +19,7 @@ export const QuizControls = ({
   onShowFirstLetters,
   onShowFullAnswer,
   onSkipQuestion,
+  canDeferQuestion = false,
   showHint = false,
   showAnswer = false
 }) => {
@@ -35,8 +36,14 @@ export const QuizControls = ({
     callback?.();
   };
 
+  const deferQuestionButton = quizMode === 'solving' && canDeferQuestion && (
+    <button type="button" onClick={onSkipQuestion} className="block mx-auto px-3 py-2 text-sm font-medium text-primary underline">
+      나중에 다시 풀기
+    </button>
+  );
+
   if (quizMode === 'solving' && inputMode === 'voice') {
-    const capturing = isVoiceCapturing || isRecording;
+    const capturing = isVoiceCapturing;
     const label = isVoicePreparing ? '마이크 연결 취소' : isVoiceStopping ? '인식 마무리 중' : capturing ? '듣고 있어요' : '눌러서 말하기';
     return (
       <div className="fixed bottom-0 left-0 right-0 z-100 rounded-t-[2rem] bg-white shadow-[0_-8px_32px_rgba(0,0,0,0.06)] md:left-1/2 md:w-[768px] md:-translate-x-1/2 lg:w-[900px]">
@@ -69,6 +76,7 @@ export const QuizControls = ({
             {getIcon('AiOutlineCheckCircle', { size: '2xl' })}<span>정답보기</span>
           </button>
         </div>
+        {deferQuestionButton}
         <p id="quiz-voice-status" role="status" aria-live="polite" className="sr-only">
           {isVoicePreparing ? '마이크를 연결하고 있어요. 다시 누르면 취소돼요.' : capturing ? '듣고 있어요. 다 말하면 가운데 버튼을 눌러주세요.' : isVoiceStopping ? '말씀하신 답을 확인하고 있어요.' : ''}
         </p>
@@ -223,6 +231,7 @@ export const QuizControls = ({
             )}
           </Button>
         )}
+        {deferQuestionButton}
       </div>
     </div>
   );

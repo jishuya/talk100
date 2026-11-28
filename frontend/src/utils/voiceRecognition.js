@@ -3,6 +3,7 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
   let recognition = null;
   let disposed = false;
   let acceptingResults = false;
+  let timeout;
   let state = { status: 'idle', transcript: '', interimTranscript: '', error: null };
   const update = patch => {
     state = { ...state, ...patch };
@@ -15,6 +16,28 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
     'service-not-allowed': '이 환경에서는 음성인식 서비스를 사용할 수 없습니다. 다른 브라우저에서 시도해주세요.',
     network: '음성인식 서비스에 연결하지 못했습니다. 인터넷 연결을 확인해주세요.',
     'language-not-supported': '이 환경에서는 영어 음성인식을 지원하지 않습니다.'
+  };
+  const finish = (current, error) => {
+    if (recognition !== current || disposed) return;
+    clearTimeout(timeout);
+    recognition = null;
+    acceptingResults = false;
+    onRecording(false);
+    update({ status: 'idle', interimTranscript: '', error });
+  };
+  const abort = current => {
+    try {
+      current.abort();
+    } catch {
+      // The browser may have already closed the session.
+    }
+  };
+  const recoverAfter = (current, delay, getError) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      finish(current, getError());
+      abort(current);
+    }, delay);
   };
   return {
     start() {
@@ -33,7 +56,10 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
         current.onstart = () => {};
         const markCapturing = () => {
           if (recognition !== current || disposed || !acceptingResults) return;
-          if (state.status === 'starting') update({ status: 'listening' });
+          if (state.status === 'starting') {
+            clearTimeout(timeout);
+            update({ status: 'listening' });
+          }
         };
         current.onaudiostart = markCapturing;
         // These also prove capture started if a browser omits audiostart.
@@ -56,18 +82,18 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
           acceptingResults = false;
           update({ interimTranscript: '', error: event.error === 'aborted' ? null :
             errors[event.error] || `음성 인식 오류: ${event.error}` });
-          // Keep the session locked until onend releases the microphone.
+          recoverAfter(current, 3000, () => state.error);
         };
         current.onend = () => {
           if (recognition !== current || disposed) return;
-          recognition = null;
-          acceptingResults = false;
-          onRecording(false);
-          update({ status: 'idle', interimTranscript: '' });
+          const error = acceptingResults && !state.transcript ? errors['no-speech'] : state.error;
+          finish(current, error);
         };
-        // Called directly from the user's click; no extra microphone open/close.
+        recoverAfter(current, 20000, () =>
+          '마이크 연결 시간이 초과되었습니다. 마이크 권한을 확인하고 다시 시도해주세요.');
         current.start();
       } catch {
+        clearTimeout(timeout);
         recognition = null;
         acceptingResults = false;
         onRecording(false);
@@ -76,24 +102,36 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
     },
     stop() {
       if (!recognition || state.status === 'stopping') return;
+      const current = recognition;
       update({ status: 'stopping' });
-      // stop() can still deliver a final result before onend.
-      recognition.stop();
+      const getError = () => state.error || (acceptingResults && !state.transcript
+        ? '음성 인식 결과를 받지 못했습니다. 다시 시도해주세요.' : null);
+      recoverAfter(current, 5000, getError);
+      try {
+        // stop() can still deliver a final result before onend.
+        current.stop();
+      } catch {
+        finish(current, getError());
+        abort(current);
+      }
     },
     reset() {
       acceptingResults = false;
       update({ transcript: '', interimTranscript: '', error: null });
       if (recognition && state.status !== 'stopping') {
+        const current = recognition;
         update({ status: 'stopping' });
-        recognition.abort();
+        recoverAfter(current, 3000, () => state.error);
+        abort(current);
       }
     },
     dispose() {
       disposed = true;
+      clearTimeout(timeout);
       acceptingResults = false;
       const current = recognition;
       recognition = null;
-      if (current) current.abort();
+      if (current) abort(current);
       onRecording(false);
     }
   };

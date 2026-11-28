@@ -30,7 +30,8 @@ import { stopEffectSound } from '../utils/soundEffects';
 import {
   getSession,
   moveToNextQuestion,
-  markQuestionCompleted,
+  markQuestionForReview,
+  updateSession,
   isQuizCompleted,
   toggleFavorite,
   toggleStar,
@@ -163,6 +164,7 @@ const QuizPage = () => {
   // 모달 버튼 ref
   const continueButtonRef = useRef(null);
   const nextQuestionPendingRef = useRef(false);
+  const voiceFeedbackShownRef = useRef(false);
   const focusKeywordRef = useRef(null); // 빈칸 클릭 시 포커스할 키워드
 
   // 🎵 음원 재생 관련 상태 및 ref
@@ -427,6 +429,16 @@ const QuizPage = () => {
     updateQuizModeMutation.mutate(mode);
   };
 
+  const queueCurrentQuestion = useCallback(() => {
+    if (markQuestionForReview(sessionId, question?.id)) {
+      setSession(getSession(sessionId));
+    }
+  }, [sessionId, question?.id]);
+
+  const showWrongAnswerFeedback = useCallback(result => {
+    setWrongAnswerFeedback({ correctCount: result.correctCount, totalCount: result.totalCount });
+  }, []);
+
   // 2️⃣ 답변 제출 핸들러 (제출 버튼용)
   const handleSubmitAnswer = useCallback(() => {
     // 채점 실행
@@ -437,6 +449,7 @@ const QuizPage = () => {
       setQuizMode('grading');
     } else {
       // 오답: 피드백 모달 표시
+      queueCurrentQuestion();
       answerStreak.fail(question?.id);
       playEffectSound('error');
       if (inputMode === 'keyboard') {
@@ -446,14 +459,18 @@ const QuizPage = () => {
         const inputs = document.querySelectorAll('input[data-keyword]');
         [...inputs].find(input => input.dataset.keyword === firstWrong?.toLowerCase().trim())?.focus();
       } else {
-        setWrongAnswerFeedback({ correctCount: result.correctCount, totalCount: result.totalCount });
+        showWrongAnswerFeedback(result);
       }
     }
-  }, [keywordInputs, userAnswer, submitAnswer, answerStreak, question?.id, inputMode]);
+  }, [keywordInputs, userAnswer, submitAnswer, answerStreak, question?.id, inputMode, showWrongAnswerFeedback, queueCurrentQuestion]);
 
   // Only confirmed words count; interim words are displayed without grading.
   useEffect(() => {
-    if (!voiceTranscript || inputMode !== 'voice' || quizMode !== 'solving' || !selectedKeywords.length) return;
+    if (!voiceTranscript) {
+      voiceFeedbackShownRef.current = false;
+      return;
+    }
+    if (inputMode !== 'voice' || quizMode !== 'solving' || !selectedKeywords.length) return;
     setUserAnswer(voiceTranscript);
     const merged = { ...keywordInputs };
     selectedKeywords.forEach(keyword => {
@@ -464,13 +481,20 @@ const QuizPage = () => {
     const changed = selectedKeywords.some(keyword =>
       merged[keyword.toLowerCase()] !== keywordInputs[keyword.toLowerCase()]);
     if (changed) setKeywordInputs(merged);
-    submitAnswer(merged, voiceTranscript);
-    if (checkAllKeywords(merged)) {
+    const result = submitAnswer(merged, voiceTranscript);
+    if (result.isAllCorrect) {
       stopVoiceListening();
       setQuizMode('grading');
+    } else if (!isVoiceListening && !voiceError && !voiceFeedbackShownRef.current) {
+      voiceFeedbackShownRef.current = true;
+      queueCurrentQuestion();
+      answerStreak.fail(question?.id);
+      playEffectSound('error');
+      showWrongAnswerFeedback(result);
     }
   }, [voiceTranscript, inputMode, quizMode, selectedKeywords, keywordInputs,
-    submitAnswer, checkAllKeywords, stopVoiceListening]);
+    submitAnswer, stopVoiceListening, isVoiceListening, voiceError, answerStreak,
+    question?.id, showWrongAnswerFeedback, queueCurrentQuestion]);
 
   // 🎤 음성인식 에러 표시
   useEffect(() => {
@@ -531,7 +555,8 @@ const QuizPage = () => {
       // 예외: 틀린문제(5), 즐겨찾기(6), 랜덤복습(7)은 진행률 저장 안함 (개인 복습용)
       const shouldUpdateProgress = session?.category && ![5, 6, 7].includes(session.category);
 
-      if (quizMode === 'grading' && question?.id && shouldUpdateProgress && question?.day) {
+      const alreadyCompleted = getSession(sessionId)?.completedQuestionIds.includes(question?.id);
+      if (quizMode === 'grading' && !alreadyCompleted && question?.id && shouldUpdateProgress && question?.day) {
         try {
           const progressData = {
             categoryId: session.category,  // 세션의 category 사용 (사용자가 선택한 퀴즈 타입)
@@ -541,31 +566,22 @@ const QuizPage = () => {
 
           const result = await updateProgressMutation.mutateAsync(progressData);
 
-          // 🎉 목표 달성 확인
           if (result?.goalAchieved) {
-            // Streak 정보 저장 후 모달 표시
-            setStreakInfo(result.streak || null);
-            setShowGoalAchievedModal(true);
-            return; // 모달 응답을 기다림
+            updateSession(sessionId, { goalAchievement: { streak: result.streak ?? null } });
           }
         } catch {
           // 진행률 업데이트 실패해도 퀴즈는 계속 진행
         }
       }
 
-      // 현재 문제를 완료 처리
-      if (question?.id) {
-        markQuestionCompleted(sessionId, question.id);
-      }
-
-      // 다음 문제로 이동
-      const success = moveToNextQuestion(sessionId);
+      const success = moveToNextQuestion(sessionId, quizMode === 'grading');
 
       if (!success) {
         // 퀴즈 완료
         if (isQuizCompleted(sessionId)) {
-          // 🎲 랜덤 퀴즈(7) 완료 시 목표 달성 모달 표시
-          if (session?.category === 7) {
+          const goalAchievement = getSession(sessionId)?.goalAchievement;
+          if (session?.category === 7 || goalAchievement) {
+            setStreakInfo(goalAchievement?.streak ?? null);
             setShowGoalAchievedModal(true);
             return;
           }
@@ -602,6 +618,9 @@ const QuizPage = () => {
       setSession(updatedSession);
 
       // 상태 초기화
+      setWrongAnswerFeedback(null);
+      setSpellingAttempt(0);
+      setSubmittedSpellingInputs(null);
       setUserAnswer('');
       setQuizMode('solving');
       setShowHint(false);
@@ -633,7 +652,8 @@ const QuizPage = () => {
     try {
 
       // 🎯 문제 완료 시 question_attempts 테이블에 기록 (모든 카테고리)
-      if (question?.id) {
+      if (quizMode === 'grading' && question?.id &&
+          !getSession(sessionId)?.completedQuestionIds.includes(question.id)) {
         try {
           const result = await api.recordQuestionAttempt(question.id);
 
@@ -665,7 +685,7 @@ const QuizPage = () => {
     } finally {
       nextQuestionPendingRef.current = false;
     }
-  }, [sessionId, question?.id, moveToNext]);
+  }, [sessionId, question?.id, quizMode, moveToNext]);
 
   // 레벨업 모달 닫기 핸들러
   const handleLevelUpModalClose = useCallback(() => {
@@ -789,6 +809,7 @@ const QuizPage = () => {
     setShowAnswer(willShowAnswer);
 
     if (willShowAnswer) {
+      queueCurrentQuestion();
       answerStreak.fail(question?.id);
       setShowHint(false);
 
@@ -889,12 +910,7 @@ const QuizPage = () => {
         // 오늘의 퀴즈: solved_count 리셋 후 새로운 문제 불러오기
         await api.apiCall('/api/progress/reset-solved-count', { method: 'POST' });
 
-        // 진행률 캐시를 즉시 0으로 업데이트
-        queryClient.setQueryData(['progress', 'today'], {
-          current: 0,
-          total: 20,
-          percentage: 0
-        });
+        queryClient.invalidateQueries({ queryKey: ['progress', 'today'] });
 
         result = await api.apiCall('/api/quiz/daily', { method: 'GET' });
       }
@@ -1019,6 +1035,12 @@ const QuizPage = () => {
         />
       )}
 
+      {session?.isReviewRound && (
+        <p role="status" className="mx-4 mt-2 text-center text-sm font-medium text-primary">
+          틀린 문제 복습 · {session.reviewQuestionIds.length}개 남음
+        </p>
+      )}
+
       {/* 🎵 음원 상태 표시 */}
       {audioUrl && (
         <div className="fixed top-20 right-4 z-50">
@@ -1083,6 +1105,7 @@ const QuizPage = () => {
         onShowFirstLetters={handleShowFirstLetters}
         onShowFullAnswer={handleShowFullAnswer}
         onSkipQuestion={handleNextQuestion}
+        canDeferQuestion={!isVoiceListening && session?.reviewQuestionIds?.includes(question?.id)}
         gradingResult={gradingResult}
       />
 
@@ -1165,6 +1188,7 @@ const QuizPage = () => {
         correctCount={wrongAnswerFeedback?.correctCount || 0}
         totalCount={wrongAnswerFeedback?.totalCount || 0}
         onRetry={() => setWrongAnswerFeedback(null)}
+        onNextQuestion={handleNextQuestion}
         onShowAnswer={() => {
           setWrongAnswerFeedback(null);
           handleShowFullAnswer();

@@ -185,8 +185,9 @@ export const useUpdateGoals = () => {
   return useMutation({
     mutationFn: (data) => api.updateGoals(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['mypage']);
-      queryClient.invalidateQueries(['user', 'profile']);
+      queryClient.invalidateQueries({ queryKey: ['mypage'] });
+      queryClient.invalidateQueries({ queryKey: ['user', 'profile'] });
+      queryClient.invalidateQueries({ queryKey: ['progress', 'today'] });
     },
   });
 };

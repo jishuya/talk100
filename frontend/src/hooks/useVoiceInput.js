@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { setEffectRecording } from '../utils/soundEffects';
 import { createVoiceRecognition } from '../utils/voiceRecognition';
-import { createMicrophoneWarmup } from '../utils/microphoneWarmup';
 
 export const useVoiceInput = ({ enabled = false } = {}) => {
   const [state, setState] = useState({
@@ -9,7 +8,6 @@ export const useVoiceInput = ({ enabled = false } = {}) => {
   });
   const [isSupported, setIsSupported] = useState(false);
   const controllerRef = useRef(null);
-  const microphoneRef = useRef(null);
 
   useEffect(() => {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -17,40 +15,27 @@ export const useVoiceInput = ({ enabled = false } = {}) => {
     if (!Recognition) return;
     const controller = createVoiceRecognition(Recognition, setState, setEffectRecording);
     controllerRef.current = controller;
-    const microphone = navigator.mediaDevices?.getUserMedia
-      ? createMicrophoneWarmup(options => navigator.mediaDevices.getUserMedia(options)) : null;
-    microphoneRef.current = microphone;
     return () => {
       controllerRef.current = null;
-      microphoneRef.current = null;
-      microphone?.release();
       controller.dispose();
     };
   }, []);
 
   useEffect(() => {
     if (!enabled) {
-      microphoneRef.current?.release();
       controllerRef.current?.reset();
       return;
     }
-    const syncVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        controllerRef.current?.reset();
-        microphoneRef.current?.release();
-      } else {
-        microphoneRef.current?.prepare();
-      }
+    const cancelWhenHidden = () => {
+      if (document.visibilityState === 'hidden') controllerRef.current?.reset();
     };
-    syncVisibility();
-    document.addEventListener('visibilitychange', syncVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', syncVisibility);
-      microphoneRef.current?.release();
-    };
+    document.addEventListener('visibilitychange', cancelWhenHidden);
+    return () => document.removeEventListener('visibilitychange', cancelWhenHidden);
   }, [enabled]);
 
-  const startListening = useCallback(() => controllerRef.current?.start(), []);
+  const startListening = useCallback(() => {
+    if (enabled && document.visibilityState !== 'hidden') controllerRef.current?.start();
+  }, [enabled]);
   const stopListening = useCallback(() => controllerRef.current?.stop(), []);
   const resetTranscript = useCallback(() => controllerRef.current?.reset(), []);
 

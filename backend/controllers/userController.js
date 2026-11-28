@@ -458,10 +458,10 @@ class UserController {
       }
 
       // 입력값 검증
-      if (dailyGoal !== undefined && (dailyGoal < 1 || dailyGoal > 10)) {
+      if (dailyGoal !== undefined && (dailyGoal < 1 || dailyGoal > 30)) {
         return res.status(400).json({
           success: false,
-          message: 'dailyGoal must be between 1 and 10'
+          message: 'dailyGoal must be between 1 and 30'
         });
       }
 

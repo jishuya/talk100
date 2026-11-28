@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+
+const MAX_DAILY_GOAL = 30;
 
 const GoalEditModal = ({
   isOpen,
@@ -40,7 +42,7 @@ const GoalEditModal = ({
     // 필드별 범위 체크 및 제한
     let limitedValue = numValue;
     if (field === 'dailyGoal') {
-      limitedValue = Math.min(Math.max(numValue, 1), 10);
+      limitedValue = Math.min(Math.max(numValue, 1), MAX_DAILY_GOAL);
     } else if (field === 'weeklyAttendance') {
       limitedValue = Math.min(Math.max(numValue, 1), 7);
     } else if (field === 'weeklyTotalQuiz') {
@@ -58,7 +60,7 @@ const GoalEditModal = ({
     onClose();
   };
 
-  const isValid = formData.dailyGoal >= 1 && formData.dailyGoal <= 10 &&
+  const isValid = formData.dailyGoal >= 1 && formData.dailyGoal <= MAX_DAILY_GOAL &&
                   formData.weeklyAttendance >= 1 && formData.weeklyAttendance <= 7 &&
                   formData.weeklyTotalQuiz >= 1 && formData.weeklyTotalQuiz <= 100;
 
@@ -77,10 +79,10 @@ const GoalEditModal = ({
               className="w-full p-3 border border-gray-border rounded-xl text-base focus:border-primary focus:outline-none"
               value={formData.dailyGoal}
               min="1"
-              max="10"
+              max={MAX_DAILY_GOAL}
               onChange={(e) => handleInputChange('dailyGoal', e.target.value)}
             />
-            <div className="text-xs text-text-secondary mt-1">1개 ~ 10개 사이로 설정하세요</div>
+            <div className="text-xs text-text-secondary mt-1">1개 ~ {MAX_DAILY_GOAL}개 사이로 설정하세요</div>
           </div>
 
           <div className="mb-4">
