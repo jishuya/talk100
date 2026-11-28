@@ -1,3 +1,4 @@
+import recordingStartUrl from '../assets/sounds/recording-start.wav';
 import quizStartUrl from '../assets/sounds/quiz-start.mp3';
 import { ENV } from '../config/environment';
 
@@ -5,7 +6,7 @@ const STORAGE_KEY = 'talk100-sound-settings';
 const defaults = { enabled: true, volume: 0.35 };
 const sounds = {
   click: 'kenney/click_003.wav',
-  recordingStart: 'kenney/pluck_001.wav',
+  recordingStart: 'recording-start.wav',
   recordingStop: 'kenney/click_001.wav',
   quizStart: 'kenney-jingles/quiz-start.mp3',
   select: 'kenney/select_001.wav',
@@ -18,6 +19,7 @@ const sounds = {
   streak10: 'rewards/streak-10.wav',
   dayComplete: 'rewards/day-complete.wav',
 };
+const bundledSounds = { quizStart: quizStartUrl, recordingStart: recordingStartUrl };
 let settings = defaults;
 try {
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -59,9 +61,7 @@ export const setEffectRecording = (value) => {
 const getAudio = (type) => {
   if (!cache.has(type)) {
     // Start feedback ships with the UI, independently of backend deployment.
-    const url = type === 'quizStart'
-      ? quizStartUrl
-      : `${ENV.API_BASE_URL}/audio/effect/${sounds[type]}`;
+    const url = bundledSounds[type] ?? `${ENV.API_BASE_URL}/audio/effect/${sounds[type]}`;
     const audio = new Audio(url);
     audio.preload = 'auto';
     cache.set(type, audio);

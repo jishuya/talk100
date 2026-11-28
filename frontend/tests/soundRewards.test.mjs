@@ -11,6 +11,7 @@ test('rewards respect priority, settings and recording suppression', async () =>
     pause() { this.paused = true; }
   };
   const source = fs.readFileSync(new URL('../src/utils/soundEffects.js', import.meta.url), 'utf8')
+    .replace("import recordingStartUrl from '../assets/sounds/recording-start.wav';", "const recordingStartUrl = 'https://ui.example.test/assets/recording-start.wav';")
     .replace("import quizStartUrl from '../assets/sounds/quiz-start.mp3';", "const quizStartUrl = 'https://ui.example.test/assets/quiz-start.mp3';")
     .replace("import { ENV } from '../config/environment';", "const ENV = { API_BASE_URL: 'https://example.test' };");
   const effects = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
@@ -18,7 +19,7 @@ test('rewards respect priority, settings and recording suppression', async () =>
   for (const audio of audios) {
     const path = new URL(audio.src).pathname;
     const location = path.startsWith('/assets/')
-      ? new URL('../src/assets/sounds/quiz-start.mp3', import.meta.url)
+      ? new URL(`../src/assets/sounds/${path.split('/').pop()}`, import.meta.url)
       : new URL(`../../backend/public${path}`, import.meta.url);
     assert.ok(fs.existsSync(location), path);
   }
@@ -47,14 +48,14 @@ test('rewards respect priority, settings and recording suppression', async () =>
   effects.setEffectRecording(false);
   effects.playEffectSound('recordingStart');
   effects.setEffectRecording(true);
-  assert.equal(audioFor('pluck_001.wav').plays, 1);
-  assert.equal(audioFor('pluck_001.wav').paused, false);
+  assert.equal(audioFor('recording-start.wav').plays, 1);
+  assert.equal(audioFor('recording-start.wav').paused, false);
   effects.setEffectRecording(false);
   effects.updateSoundSettings({ enabled: false });
   effects.playEffectSound('celebrate');
   effects.playEffectSound('recordingStart');
   effects.playEffectSound('recordingStop');
-  assert.equal(audioFor('pluck_001.wav').plays, 1);
+  assert.equal(audioFor('recording-start.wav').plays, 1);
   assert.equal(audioFor('click_001.wav').plays, 1);
   assert.equal(audioFor('celebrate.mp3').plays, 1);
   effects.updateSoundSettings({ enabled: true, volume: 0.2 });
