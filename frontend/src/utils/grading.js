@@ -26,6 +26,36 @@ export const containsVoiceKeyword = (answer, keyword) => {
   return expected !== '' && ` ${normalizeVoiceText(answer)} `.includes(` ${expected} `);
 };
 
+// Find matching phrases while retaining the original transcript's spelling and punctuation.
+export const getVoiceAnswerParts = (answer, keywords) => {
+  const words = [...answer.matchAll(/[a-z0-9'‘’ʼ-]+/gi)]
+    .map(match => ({
+      text: normalizeVoiceText(match[0]),
+      start: match.index,
+      end: match.index + match[0].length
+    }))
+    .filter(word => word.text);
+  const phrases = keywords.map(normalizeVoiceText).filter(Boolean).map(phrase => phrase.split(' '));
+  const parts = [];
+  let cursor = 0;
+  let matchEnd = 0;
+  words.forEach((word, index) => {
+    const length = Math.max(0, ...phrases
+      .filter(phrase => phrase.every((token, offset) => words[index + offset]?.text === token))
+      .map(phrase => phrase.length));
+    if (!length) return;
+    if (word.start >= matchEnd) {
+      if (matchEnd > cursor) parts.push({ text: answer.slice(cursor, matchEnd), matched: true });
+      if (word.start > matchEnd) parts.push({ text: answer.slice(matchEnd, word.start), matched: false });
+      cursor = word.start;
+    }
+    matchEnd = Math.max(matchEnd, words[index + length - 1].end);
+  });
+  if (matchEnd > cursor) parts.push({ text: answer.slice(cursor, matchEnd), matched: true });
+  if (matchEnd < answer.length) parts.push({ text: answer.slice(matchEnd), matched: false });
+  return parts;
+};
+
 export const validateKeywordRealtime = (userInput, keyword) => {
   if (!userInput || !keyword) return false;
 

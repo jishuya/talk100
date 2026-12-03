@@ -4,6 +4,7 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
   let disposed = false;
   let acceptingResults = false;
   let timeout;
+  let automaticStop = false;
   let state = { status: 'idle', transcript: '', interimTranscript: '', error: null };
   const update = patch => {
     state = { ...state, ...patch };
@@ -17,13 +18,15 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
     network: '음성인식 서비스에 연결하지 못했습니다. 인터넷 연결을 확인해주세요.',
     'language-not-supported': '이 환경에서는 영어 음성인식을 지원하지 않습니다.'
   };
+  const completedTranscript = () => state.transcript ||
+    (automaticStop ? state.interimTranscript : '');
   const finish = (current, error) => {
     if (recognition !== current || disposed) return;
     clearTimeout(timeout);
     recognition = null;
     acceptingResults = false;
     onRecording(false);
-    update({ status: 'idle', interimTranscript: '', error });
+    update({ status: 'idle', transcript: error ? state.transcript : completedTranscript(), interimTranscript: '', error });
   };
   const abort = current => {
     try {
@@ -39,10 +42,26 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
       abort(current);
     }, delay);
   };
+  const stop = () => {
+    if (!recognition || state.status === 'stopping') return;
+    const current = recognition;
+    update({ status: 'stopping' });
+    const getError = () => state.error || (acceptingResults && !completedTranscript()
+      ? '음성 인식 결과를 받지 못했습니다. 다시 시도해주세요.' : null);
+    recoverAfter(current, 5000, getError);
+    try {
+      // stop() can still deliver a final result before onend.
+      current.stop();
+    } catch {
+      finish(current, getError());
+      abort(current);
+    }
+  };
   return {
     start() {
       if (disposed || state.status !== 'idle') return;
       acceptingResults = true;
+      automaticStop = false;
       update({ status: 'starting', transcript: '', interimTranscript: '', error: null });
       onRecording(true);
       try {
@@ -63,8 +82,26 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
         };
         current.onaudiostart = markCapturing;
         // These also prove capture started if a browser omits audiostart.
-        current.onsoundstart = markCapturing;
-        current.onspeechstart = markCapturing;
+        const scheduleStop = () => {
+          if (recognition !== current || disposed || !acceptingResults ||
+              state.status !== 'listening') return;
+          clearTimeout(timeout);
+          timeout = setTimeout(() => {
+            automaticStop = true;
+            stop();
+          }, 1000);
+        };
+        const resumeListening = () => {
+          markCapturing();
+          if (recognition !== current || !acceptingResults || state.status !== 'listening') return;
+          clearTimeout(timeout);
+        };
+        current.onsoundstart = resumeListening;
+        current.onspeechstart = resumeListening;
+        current.onspeechend = scheduleStop;
+        current.onsoundend = () => {
+          if (state.transcript || state.interimTranscript) scheduleStop();
+        };
         current.onresult = event => {
           if (recognition !== current || disposed || !acceptingResults) return;
           markCapturing();
@@ -76,6 +113,8 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
             (result.isFinal ? final : interim).push(result[0].transcript.trim());
           }
           update({ transcript: final.join(' '), interimTranscript: interim.join(' '), error: null });
+          // Some browsers emit speechstart without ever emitting speechend.
+          if (state.transcript || state.interimTranscript) scheduleStop();
         };
         current.onerror = event => {
           if (recognition !== current || disposed) return;
@@ -86,7 +125,7 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
         };
         current.onend = () => {
           if (recognition !== current || disposed) return;
-          const error = acceptingResults && !state.transcript ? errors['no-speech'] : state.error;
+          const error = acceptingResults && !completedTranscript() ? errors['no-speech'] : state.error;
           finish(current, error);
         };
         recoverAfter(current, 20000, () =>
@@ -100,21 +139,7 @@ export const createVoiceRecognition = (Recognition, onChange, onRecording) => {
         update({ status: 'idle', error: '음성 인식을 시작할 수 없습니다. 다시 시도해주세요.' });
       }
     },
-    stop() {
-      if (!recognition || state.status === 'stopping') return;
-      const current = recognition;
-      update({ status: 'stopping' });
-      const getError = () => state.error || (acceptingResults && !state.transcript
-        ? '음성 인식 결과를 받지 못했습니다. 다시 시도해주세요.' : null);
-      recoverAfter(current, 5000, getError);
-      try {
-        // stop() can still deliver a final result before onend.
-        current.stop();
-      } catch {
-        finish(current, getError());
-        abort(current);
-      }
-    },
+    stop,
     reset() {
       acceptingResults = false;
       update({ transcript: '', interimTranscript: '', error: null });

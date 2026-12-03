@@ -48,6 +48,7 @@ test('whole session survives changed resultIndex and interim revisions never cou
   assert.equal(latest().transcript, 'I want to go shopping');
   assert.equal(latest().interimTranscript, '');
   assert.equal(recognition.stopped, undefined);
+  controller.dispose();
 });
 
 test('reset ignores late results and an old session cannot change a new session', () => {
@@ -142,4 +143,53 @@ test('ending without a final result provides retry feedback', () => {
   instances[0].onend();
   assert.equal(latest().status, 'idle');
   assert.match(latest().error, /다시 시도/);
+});
+
+test('silence stops recording automatically and waits for the final answer', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { controller, instances, latest } = setup();
+  controller.start();
+  const recognition = instances[0];
+  recognition.onspeechstart();
+  recognition.onresult({ results: [result('I want', false)] });
+  t.mock.timers.tick(500);
+  assert.equal(latest().status, 'listening');
+
+  recognition.onspeechend();
+  t.mock.timers.tick(750);
+  recognition.onspeechstart();
+  t.mock.timers.tick(1000);
+  assert.equal(latest().status, 'listening');
+
+  recognition.onspeechend();
+  t.mock.timers.tick(999);
+  assert.equal(latest().status, 'listening');
+  t.mock.timers.tick(1);
+  assert.equal(recognition.stopped, true);
+  assert.equal(latest().status, 'stopping');
+  recognition.onresult({ results: [result('I want to go shopping', true)] });
+  recognition.onend();
+  assert.equal(latest().status, 'idle');
+  assert.equal(latest().transcript, 'I want to go shopping');
+  assert.equal(latest().error, null);
+});
+
+test('results trigger automatic stop when speech starts but never reports an end', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { controller, instances, latest } = setup();
+  controller.start();
+  const recognition = instances[0];
+  recognition.onaudiostart();
+  t.mock.timers.tick(2000);
+  assert.equal(recognition.stopped, undefined);
+  recognition.onspeechstart();
+  recognition.onresult({ results: [result('hello', false)] });
+  t.mock.timers.tick(999);
+  assert.equal(latest().status, 'listening');
+  t.mock.timers.tick(1);
+  assert.equal(latest().status, 'stopping');
+  recognition.onend();
+  assert.equal(latest().status, 'idle');
+  assert.equal(latest().transcript, 'hello');
+  assert.equal(latest().error, null);
 });

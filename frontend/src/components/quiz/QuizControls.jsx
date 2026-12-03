@@ -70,7 +70,7 @@ export const QuizControls = ({
           </button>
         </div>
         <p id="quiz-voice-status" role="status" aria-live="polite" className="sr-only">
-          {isVoicePreparing ? '마이크를 연결하고 있어요. 다시 누르면 취소돼요.' : capturing ? '듣고 있어요. 다 말하면 가운데 버튼을 눌러주세요.' : isVoiceStopping ? '말씀하신 답을 확인하고 있어요.' : ''}
+          {isVoicePreparing ? '마이크를 연결하고 있어요. 다시 누르면 취소돼요.' : capturing ? '듣고 있어요. 말을 마치면 자동으로 채점해요.' : isVoiceStopping ? '말씀하신 답을 확인하고 있어요.' : ''}
         </p>
       </div>
     );
@@ -174,7 +174,7 @@ export const QuizControls = ({
         {quizMode === 'solving' && inputMode === 'voice' && (
           <p role="status" aria-live="polite" className="mb-2 text-center text-sm text-text-secondary">
             {isVoicePreparing ? '브라우저에서 마이크를 연결하고 있어요.'
-              : isVoiceCapturing ? '이제 말씀하세요. 끝나면 녹음 중지를 눌러주세요.'
+              : isVoiceCapturing ? '이제 말씀하세요. 말을 마치면 자동으로 채점해요.'
               : isVoiceStopping ? '인식 결과를 확인하고 있어요. 잠시 기다려주세요.'
               : '버튼을 누르고 정답을 말씀해주세요.'}
           </p>

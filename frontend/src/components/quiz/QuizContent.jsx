@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '../ui/Button';
+import { getVoiceAnswerParts } from '../../utils/grading';
 import { getIcon } from '../../utils/iconMap';
 import SpellingFeedback from './SpellingFeedback';
 
@@ -349,7 +350,10 @@ export const QuizContent = ({
                 : voiceStatus === 'stopping' ? '🎤 인식 결과를 확인하고 있습니다...' : '🎤 이제 말씀하세요')}
             </span>
           ) : userAnswer ? (
-            userAnswer
+            inputMode === 'voice' && gradingResult?.matchedKeywords?.length
+              ? getVoiceAnswerParts(userAnswer, gradingResult.matchedKeywords).map(({ text, matched }, index) =>
+                matched ? <strong key={index} className="font-bold text-emerald-800 bg-emerald-100 rounded-sm">{text}</strong> : text)
+              : userAnswer
           ) : (
             <span className="text-text-secondary italic text-sm">
               {inputMode === 'keyboard'
