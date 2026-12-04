@@ -157,7 +157,7 @@ const QuizPage = () => {
   const [levelUpInfo, setLevelUpInfo] = useState(null);
   const [spellingAttempt, setSpellingAttempt] = useState(0);
   const [submittedSpellingInputs, setSubmittedSpellingInputs] = useState(null);
-  const [missedVoiceKeywordCount, setMissedVoiceKeywordCount] = useState(0);
+  const [missedVoiceKeywords, setMissedVoiceKeywords] = useState([]);
   const [alertModal, setAlertModal] = useState({ isOpen: false, message: '', icon: '' });
 
   // 모달 버튼 ref
@@ -413,7 +413,7 @@ const QuizPage = () => {
   const handleInputModeChange = (mode, focusKeyword = null) => {
     focusKeywordRef.current = focusKeyword; // 포커스할 키워드 저장
     if (mode !== 'voice') resetVoiceTranscript();
-    setMissedVoiceKeywordCount(0);
+    setMissedVoiceKeywords([]);
     setInputMode(mode);
     // 키워드 입력값은 유지 (음성모드에서 입력한 값이 키보드모드에서도 보이도록)
     // setKeywordInputs는 초기화하지 않음
@@ -478,7 +478,7 @@ const QuizPage = () => {
       queueCurrentQuestion();
       answerStreak.fail(question?.id);
       playEffectSound('error');
-      setMissedVoiceKeywordCount(result.missedKeywords.length);
+      setMissedVoiceKeywords(result.missedKeywords);
     }
   }, [voiceTranscript, inputMode, quizMode, selectedKeywords, keywordInputs,
     submitAnswer, isVoiceListening, voiceError, answerStreak,
@@ -510,7 +510,7 @@ const QuizPage = () => {
     } else {
       audioPlayer.cancel();
       audioRef.current?.pause();
-      setMissedVoiceKeywordCount(0);
+      setMissedVoiceKeywords([]);
       playEffectSound('recordingStart');
       startVoiceListening();
     }
@@ -599,7 +599,7 @@ const QuizPage = () => {
       setSession(updatedSession);
 
       // 상태 초기화
-      setMissedVoiceKeywordCount(0);
+      setMissedVoiceKeywords([]);
       setSpellingAttempt(0);
       setSubmittedSpellingInputs(null);
       setUserAnswer('');
@@ -1054,7 +1054,7 @@ const QuizPage = () => {
         showHint={showHint}
         showAnswer={showAnswer}
         keywordInputs={keywordInputs}
-        missedVoiceKeywordCount={missedVoiceKeywordCount}
+        missedVoiceKeywords={missedVoiceKeywords}
         spellingAttempt={spellingAttempt}
         submittedSpellingInputs={submittedSpellingInputs}
         isFavorite={isFavorite}

@@ -6,6 +6,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AppProvider } from './contexts/AppContext';
 import AppLayout from './components/layout/AppLayout';
+import AppUpdateNotice from './components/layout/AppUpdateNotice';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
 // 페이지 컴포넌트들
@@ -107,6 +108,7 @@ function App() {
                     <Route path="/samples/modals" element={<GoalModalSamples />} />
                   </Routes>
                 </AppLayout>
+                <AppUpdateNotice />
               </div>
             </Router>
           </ThemeProvider>

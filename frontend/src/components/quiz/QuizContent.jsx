@@ -3,6 +3,7 @@ import { IconButton } from '../ui/Button';
 import { getVoiceAnswerParts } from '../../utils/grading';
 import { getIcon } from '../../utils/iconMap';
 import SpellingFeedback from './SpellingFeedback';
+import './QuizContent.css';
 
 // 카테고리 ID를 이름으로 변환하는 함수
 const getCategoryName = (categoryId) => {
@@ -23,7 +24,7 @@ export const QuizContent = ({
   showHint = false,
   showAnswer = false,
   keywordInputs = {},
-  missedVoiceKeywordCount = 0,
+  missedVoiceKeywords = [],
   spellingAttempt = 0,
   submittedSpellingInputs = null,
   onKeywordInputChange,
@@ -55,12 +56,12 @@ export const QuizContent = ({
     setIsEnglishVisible(true);
   };
 
-  // 명시적으로 힌트나 정답을 요청했을 때는 문장도 함께 표시합니다.
+  // 힌트, 정답 또는 채점 피드백을 표시할 때 문장도 엽니다.
   useEffect(() => {
-    if (showHint || showAnswer || quizMode === 'grading' || spellingAttempt > 0) {
+    if (showHint || showAnswer || quizMode === 'grading' || spellingAttempt > 0 || missedVoiceKeywords.length > 0) {
       setIsEnglishVisible(true);
     }
-  }, [showHint, showAnswer, quizMode, spellingAttempt]);
+  }, [showHint, showAnswer, quizMode, spellingAttempt, missedVoiceKeywords.length]);
 
   // userAnswer 변경 로그
   useEffect(() => {
@@ -226,8 +227,10 @@ export const QuizContent = ({
                 );
               } else if (isKeyword && quizMode === 'solving') {
                 // 음성 모드의 문제풀이 모드
-                const hasInput = keywordInputs[cleanWord.toLowerCase()];
-                const isCorrect = gradingResult?.keywordResults?.[cleanWord.toLowerCase()]?.isCorrect;
+                const keywordKey = cleanWord.toLowerCase();
+                const isMissed = missedVoiceKeywords.some(keyword => keyword.toLowerCase().trim() === keywordKey);
+                const hasInput = !isMissed && keywordInputs[keywordKey];
+                const isCorrect = gradingResult?.keywordResults?.[keywordKey]?.isCorrect;
 
                 // 힌트/정답 표시 값 계산 (음성 모드) - 힌트/정답이 사용자 입력보다 우선
                 const getVoiceDisplayValue = () => {
@@ -261,8 +264,9 @@ export const QuizContent = ({
                         : isShowingHintOrAnswerVoice
                           ? 'bg-yellow-100 text-gray-500'  // 힌트/정답 표시 중
                           : 'bg-yellow-100 text-gray-400'      // 아직 입력 안 됐으면 연한 노란색
-                    }`}
+                    } ${isMissed && !isShowingHintOrAnswerVoice ? 'quiz-missed-voice-blank' : ''}`}
                   >
+                    {isMissed && !isShowingHintOrAnswerVoice && <span className="sr-only">맞히지 못한 빈칸 </span>}
                     {voiceDisplayValue}
                     {punctuation}
                   </span>
@@ -352,7 +356,7 @@ export const QuizContent = ({
           ) : userAnswer ? (
             inputMode === 'voice' && gradingResult?.matchedKeywords?.length
               ? getVoiceAnswerParts(userAnswer, gradingResult.matchedKeywords).map(({ text, matched }, index) =>
-                matched ? <strong key={index} className="font-bold text-emerald-800 bg-emerald-100 rounded-sm">{text}</strong> : text)
+                matched ? <strong key={index} className="font-bold text-emerald-800">{text}</strong> : text)
               : userAnswer
           ) : (
             <span className="text-text-secondary italic text-sm">
@@ -365,11 +369,6 @@ export const QuizContent = ({
             </span>
           )}
         </div>
-        {inputMode === 'voice' && quizMode === 'solving' && !isVoiceListening && missedVoiceKeywordCount > 0 && (
-          <p role="status" className="mt-1 text-sm text-rose-700">
-            정답 단어 {missedVoiceKeywordCount}개를 확인하지 못했어요.
-          </p>
-        )}
       </div>
     </main>
   );

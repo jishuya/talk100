@@ -1,0 +1,15 @@
+.quiz-missed-voice-blank {
+  box-shadow: 0 0 0 2px #e11d48;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-missed-voice-blank {
+    animation: quiz-missed-voice-glow 650ms ease-in-out 3;
+  }
+}
+
+@keyframes quiz-missed-voice-glow {
+  50% {
+    box-shadow: 0 0 0 2px #e11d48, 0 0 8px 3px rgb(225 29 72 / 45%);
+  }
+}

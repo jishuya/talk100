@@ -166,9 +166,8 @@ export const QuizControls = ({
           </div>
         )}
         {quizMode === 'grading' && (
-          <p className="mb-2 text-center text-xs text-text-secondary">
-            <span className="hidden md:inline">→ 방향키로 다음 문제</span>
-            <span className="md:hidden">왼쪽으로 스와이프하면 다음 문제</span>
+          <p className="mb-2 hidden text-center text-xs text-text-secondary md:block">
+            → 방향키로 다음 문제
           </p>
         )}
         {quizMode === 'solving' && inputMode === 'voice' && (
