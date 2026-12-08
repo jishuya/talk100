@@ -29,6 +29,8 @@ import { stopEffectSound } from '../utils/soundEffects';
 import {
   getSession,
   moveToNextQuestion,
+  isQuestionCompletedOnAdvance,
+  getCompletedQuestionCount,
   markQuestionForReview,
   updateSession,
   isQuizCompleted,
@@ -531,13 +533,14 @@ const QuizPage = () => {
       if (!sessionId) return;
 
       // grading 모드에서 "다음 문제" 버튼 클릭 시 백엔드에 진행률 업데이트
-      // (정답을 맞춰서 grading 모드가 된 경우이므로 무조건 업데이트)
       // 중요: session.category를 사용! (오늘의 퀴즈는 category=4이지만, 문제의 category_id는 1,2,3일 수 있음)
       // 예외: 틀린문제(5), 즐겨찾기(6), 랜덤복습(7)은 진행률 저장 안함 (개인 복습용)
       const shouldUpdateProgress = session?.category && ![5, 6, 7].includes(session.category);
 
-      const alreadyCompleted = getSession(sessionId)?.completedQuestionIds.includes(question?.id);
-      if (quizMode === 'grading' && !alreadyCompleted && question?.id && shouldUpdateProgress && question?.day) {
+      const currentSession = getSession(sessionId);
+      const alreadyCompleted = currentSession?.completedQuestionIds.includes(question?.id);
+      const completesQuestion = isQuestionCompletedOnAdvance(currentSession, quizMode === 'grading');
+      if (completesQuestion && !alreadyCompleted && question?.id && shouldUpdateProgress && question?.day) {
         try {
           const progressData = {
             categoryId: session.category,  // 세션의 category 사용 (사용자가 선택한 퀴즈 타입)
@@ -562,6 +565,7 @@ const QuizPage = () => {
         if (isQuizCompleted(sessionId)) {
           const goalAchievement = getSession(sessionId)?.goalAchievement;
           if (session?.category === 7 || goalAchievement) {
+            setSession(getSession(sessionId));
             setStreakInfo(goalAchievement?.streak ?? null);
             setShowGoalAchievedModal(true);
             return;
@@ -633,8 +637,9 @@ const QuizPage = () => {
     try {
 
       // 🎯 문제 완료 시 question_attempts 테이블에 기록 (모든 카테고리)
-      if (quizMode === 'grading' && question?.id &&
-          !getSession(sessionId)?.completedQuestionIds.includes(question.id)) {
+      const currentSession = getSession(sessionId);
+      if (isQuestionCompletedOnAdvance(currentSession, quizMode === 'grading') && question?.id &&
+          !currentSession?.completedQuestionIds.includes(question.id)) {
         try {
           const result = await api.recordQuestionAttempt(question.id);
 
@@ -914,6 +919,7 @@ const QuizPage = () => {
           questions,
           progress: { completed: 0, total: questions.length, percentage: 0 },
           currentQuestionIndex: 0,
+          currentQuestionId: questionIds[0],
           completedQuestionIds: [],
           inputMode: userInputMode, // DB에서 가져온 사용자 설정 사용
           quiz_type: isRandomQuiz ? 'random' : 'daily',
@@ -1002,7 +1008,7 @@ const QuizPage = () => {
       {/* 프로그레스 바 - 카테고리별 퀴즈(1,2,3)는 전용 프로그레스바 사용 */}
       {session?.category >= 1 && session?.category <= 3 ? (
         <CategoryQuizProgressBar
-          completedCount={session?.completedQuestionIds?.length || 0}
+          completedCount={getCompletedQuestionCount(session)}
           totalQuestions={questionsData?.length || 0}
           day={session?.day}
         />
@@ -1010,16 +1016,10 @@ const QuizPage = () => {
         <QuizProgressBar
           category={session?.category}
           totalQuestions={questionsData?.length || 0}
-          completedCount={session?.completedQuestionIds?.length || 0}
+          completedCount={getCompletedQuestionCount(session)}
           categoryCompleted={categoryProgress?.category_completed || 0}
           categoryTotal={categoryProgress?.category_total || 0}
         />
-      )}
-
-      {session?.isReviewRound && (
-        <p role="status" className="mx-4 mt-2 text-center text-sm font-medium text-primary">
-          틀린 문제 복습 · {session.reviewQuestionIds.length}개 남음
-        </p>
       )}
 
       {/* 🎵 음원 상태 표시 */}

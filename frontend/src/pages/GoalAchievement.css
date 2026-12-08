@@ -1,10 +1,15 @@
 .goal-achievement {
   max-width: 360px;
-  max-height: none;
-  overflow: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   border: 1px solid #e0eeeb;
   border-radius: 30px;
   box-shadow: 0 24px 70px #152e3e33;
+}
+
+.fixed > .goal-achievement {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
 }
 .goal-achievement__hero {
   position: relative;

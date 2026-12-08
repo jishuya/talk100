@@ -37,14 +37,18 @@ test('finishes the first pass before reviewing missed questions in order', t => 
       flag(id);
     }
     assert.equal(advance(id !== 3), true);
+    if (id === 2 || id === 3) assert.equal(read().progress.completed, 1);
   }
   assert.equal(read().isReviewRound, true);
   assert.equal(complete(), false);
   assert.deepEqual(read().reviewQuestionIds, [2, 3]);
   assert.equal(read().currentQuestionId, 2);
+  assert.equal(read().progress.completed, 8);
   advance(true);
+  assert.equal(read().progress.completed, 9);
   assert.equal(read().currentQuestionId, 3);
   advance(false);
+  assert.equal(read().progress.completed, 9);
   assert.equal(read().currentQuestionId, 3);
   assert.equal(complete(), false);
   assert.equal(advance(true), false);

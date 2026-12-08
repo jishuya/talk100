@@ -19,8 +19,15 @@ class ProgressQueries {
          VALUES ($1, $2, $3, $4, NOW(), 1)
          ON CONFLICT (user_id, category_id)
          DO UPDATE SET
-           last_studied_day = $3,
-           last_studied_question_id = $4,
+           last_studied_day = CASE
+             WHEN $2 = 4 AND user_progress.last_studied_question_id > $4
+             THEN user_progress.last_studied_day
+             ELSE $3
+           END,
+           last_studied_question_id = CASE
+             WHEN $2 = 4 THEN GREATEST(user_progress.last_studied_question_id, $4)
+             ELSE $4
+           END,
            last_studied_timestamp = NOW(),
            solved_count = user_progress.solved_count + 1`,
         [userId, categoryId, day, questionId]
